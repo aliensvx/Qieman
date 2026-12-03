@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         且慢小组 · 原地阅读全文
 // @namespace    qieman-inline-reader
-// @version      1.0.0
+// @version      1.0.1
 // @description  点击小组动态中的“全文”，在原摘要处展开帖子，保留图片和评论。
 // @match        https://qieman.com/*
 // @run-at       document-start
@@ -94,7 +94,9 @@
 
         // 普通点击卡片会打开详情，只隔离这个阅读区域里的点击。
         state.panel?.remove();
-        const panel = document.createElement('div');
+        const originalBody = trigger.parentElement;
+        const panel = originalBody.cloneNode(false);
+        panel.removeAttribute('id');
         panel.addEventListener('click', event => event.stopPropagation());
         preview.after(panel);
         state.panel = panel;
@@ -129,24 +131,26 @@
         }
 
         panel.removeAttribute('role');
-        const body = document.createElement('div');
-        body.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;user-select:text';
-        body.textContent = state.text;
-        const display = preview.style.getPropertyValue('display');
-        const priority = preview.style.getPropertyPriority('display');
-        preview.style.setProperty('display', 'none', 'important');
+        // 将全文放回摘要文字所在层，沿用原生字色、对齐、行距和换行规则。
+        originalBody.before(panel);
+        panel.style.cursor = 'text';
+        panel.style.userSelect = 'text';
+        const display = originalBody.style.getPropertyValue('display');
+        const priority = originalBody.style.getPropertyPriority('display');
+        originalBody.style.setProperty('display', 'none', 'important');
         const collapse = makeButton('收起全文', () => {
             panel.remove();
             state.panel = null;
-            if (display) preview.style.setProperty('display', display, priority);
-            else preview.style.removeProperty('display');
+            if (display) originalBody.style.setProperty('display', display, priority);
+            else originalBody.style.removeProperty('display');
             trigger.focus({ preventScroll: true });
             const rect = preview.getBoundingClientRect();
             if (rect.bottom < 0 || rect.top >= window.innerHeight) {
                 preview.scrollIntoView({ block: 'center' });
             }
         });
-        panel.replaceChildren(body, collapse);
+        collapse.style.display = 'block';
+        panel.replaceChildren(state.text, collapse);
     }
 
     function onActivate(event) {
